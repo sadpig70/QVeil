@@ -1,0 +1,45 @@
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: qveil-admission
+  namespace: qveil-system
+  labels:
+    app.kubernetes.io/name: qveil-admission
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: qveil-admission
+  labels:
+    app.kubernetes.io/name: qveil-admission
+rules:
+  # The admission controller itself is read-only against the API. It only
+  # needs to read namespaces (for label-based allowlisting) and to read
+  # its own ConfigMap for hot-reload of policy.
+  - apiGroups: [""]
+    resources: ["namespaces"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["get", "list", "watch"]
+    resourceNames: ["qveil-admission-policy"]
+  # Audit / events emission for denied admissions.
+  - apiGroups: [""]
+    resources: ["events"]
+    verbs: ["create", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: qveil-admission
+  labels:
+    app.kubernetes.io/name: qveil-admission
+subjects:
+  - kind: ServiceAccount
+    name: qveil-admission
+    namespace: qveil-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: qveil-admission

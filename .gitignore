@@ -1,0 +1,69 @@
+# QVeil — .gitignore
+
+# CMDC workflow metadata (discovery, design, workplan, verify internals)
+.cmdc/
+
+# Korean backup folder
+.korean/
+
+# Rust
+target/
+Cargo.lock
+
+# Go
+vendor/
+*.test
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+*.egg-info/
+dist/
+build/
+hndl_model.pkl
+*.pkl
+
+# Node / React
+node_modules/
+.parcel-cache/
+.vite/
+
+# Bazel
+bazel-*
+.bazel/
+
+# Kubernetes / Helm
+*.kubeconfig
+kubeconfig
+
+# Secrets & keys
+*.key
+*.pem
+*.p12
+*.pfx
+*.mldsa65
+signing-key.*
+ephemeral-key-*
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Test artifacts
+coverage/
+*.out
+*.prof
+junit-*.xml

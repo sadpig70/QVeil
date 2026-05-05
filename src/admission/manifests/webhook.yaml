@@ -1,0 +1,73 @@
+---
+# QVeil PQC migration gate — ValidatingWebhookConfiguration.
+#
+# The caBundle is filled in at install time, either by cert-manager's
+# CA injector (preferred) or by a kubectl-replace step in the install pipeline.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  name: qveil-pqc-gate
+  labels:
+    app.kubernetes.io/name: qveil-admission
+    app.kubernetes.io/component: pqc-gate
+  annotations:
+    cert-manager.io/inject-ca-from: qveil-system/qveil-admission-tls
+webhooks:
+  - name: gate.pqc.qveil.io
+    admissionReviewVersions: ["v1"]
+    sideEffects: None
+    timeoutSeconds: 5
+    failurePolicy: Fail
+    clientConfig:
+      service:
+        name: qveil-admission
+        namespace: qveil-system
+        path: /validate
+        port: 443
+      # caBundle: <PEM> — populated by cert-manager CA injector.
+    rules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["pods"]
+        scope: "Namespaced"
+      - apiGroups: ["apps"]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["deployments", "statefulsets", "daemonsets"]
+        scope: "Namespaced"
+    namespaceSelector:
+      # Skip system namespaces by label so we never block the cluster from
+      # bootstrapping. The application-level allowlist in policy.yaml is the
+      # second line of defense.
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values:
+            - kube-system
+            - kube-public
+            - kube-node-lease
+            - qveil-system
+        - key: pqc.io/skip-gate
+          operator: DoesNotExist
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: qveil-admission-policy
+  namespace: qveil-system
+data:
+  policy.yaml: |
+    allowedNamespaces:
+      - qveil-system
+      - kube-system
+      - kube-public
+      - kube-node-lease
+      - cert-manager
+      - ingress-nginx
+      - istio-system
+    exemptLabels:
+      pqc.io/migration-deferred: "true"
+    exemptDeprecatedServices: []
+    additionalTLSPorts: []
+    requireExemptReason: true

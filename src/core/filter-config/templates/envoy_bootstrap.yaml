@@ -1,0 +1,140 @@
+# Envoy Bootstrap Configuration for PQC-First API Gateway
+# This template configures Envoy with hybrid PQC TLS transport socket.
+# Substitute {{.UpstreamAddress}}, {{.UpstreamPort}}, etc. at deploy time.
+#
+# Tested against: Envoy 1.30+ with OQS provider enabled
+# Reference: RFC 9258 Section 3.2 (Hybrid Key Exchange in TLS 1.3)
+
+admin:
+  address:
+    socket_address:
+      address: 0.0.0.0
+      port_value: 9901  # {{.AdminPort}}
+  access_log:
+    - name: envoy.access_loggers.stdout
+      typed_config:
+        "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
+
+static_resources:
+  listeners:
+    - name: pqc_listener
+      address:
+        socket_address:
+          address: 0.0.0.0
+          port_value: 8443  # {{.ListenPort}}
+      filter_chains:
+        - transport_socket:
+            name: envoy.transport_sockets.tls
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext
+              common_tls_context:
+                tls_params:
+                  tls_minimum_protocol_version: TLSv1_3
+                  tls_maximum_protocol_version: TLSv1_3
+                  # Hybrid PQC cipher suite: X25519Kyber768Draft00 (IANA 0x6399)
+                  ecdh_curves:
+                    - X25519Kyber768Draft00
+                    - X25519
+                tls_certificates:
+                  - certificate_chain:
+                      filename: /etc/pqc/tls.crt  # {{.CertPath}}
+                    private_key:
+                      filename: /etc/pqc/tls.key  # {{.KeyPath}}
+                validation_context:
+                  trusted_ca:
+                    filename: /etc/pqc/ca.crt     # {{.CaPath}}
+              # PQC Fallback Policy: hybrid | pqc_only | classical_fallback
+              # hybrid: prefer PQC, accept classical if client does not support
+              require_client_certificate: false
+          filters:
+            - name: envoy.filters.network.http_connection_manager
+              typed_config:
+                "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                stat_prefix: pqc_ingress
+                codec_type: AUTO
+                access_log:
+                  - name: envoy.access_loggers.stdout
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
+                      log_format:
+                        json_format:
+                          timestamp: "%START_TIME%"
+                          method: "%REQ(:METHOD)%"
+                          path: "%REQ(X-ENVOY-ORIGINAL-PATH?:PATH)%"
+                          response_code: "%RESPONSE_CODE%"
+                          bytes_sent: "%BYTES_SENT%"
+                          bytes_received: "%BYTES_RECEIVED%"
+                          duration: "%DURATION%"
+                          tls_version: "%DOWNSTREAM_TLS_VERSION%"
+                          tls_cipher: "%DOWNSTREAM_TLS_CIPHER%"
+                          # Custom field for PQC detection
+                          pqc_cipher: "%DOWNSTREAM_PEER_CERT_V_START%"
+                route_config:
+                  name: local_route
+                  virtual_hosts:
+                    - name: backend
+                      domains:
+                        - "*"
+                      routes:
+                        - match:
+                            prefix: "/"
+                          route:
+                            cluster: upstream_service
+                            timeout: 30s
+                http_filters:
+                  # HNDL ext_proc filter (enabled when hndl_enabled=true)
+                  - name: envoy.filters.http.ext_proc
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.ext_proc.v3.ExternalProcessor
+                      grpc_service:
+                        envoy_grpc:
+                          cluster_name: hndl_scoring_service
+                      failure_mode_allow: true  # Don't block on HNDL service unavailability
+                      processing_mode:
+                        request_header_mode: SEND
+                        response_header_mode: SKIP
+                  - name: envoy.filters.http.router
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+
+  clusters:
+    - name: upstream_service
+      connect_timeout: 5s
+      type: STRICT_DNS
+      lb_policy: ROUND_ROBIN
+      load_assignment:
+        cluster_name: upstream_service
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address:
+                      address: "127.0.0.1"    # {{.UpstreamAddress}}
+                      port_value: 8080        # {{.UpstreamPort}}
+
+    - name: hndl_scoring_service
+      connect_timeout: 2s
+      type: STRICT_DNS
+      lb_policy: ROUND_ROBIN
+      http2_protocol_options: {}
+      load_assignment:
+        cluster_name: hndl_scoring_service
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address:
+                      address: pqc-hndl     # {{.HndlAddress}}
+                      port_value: 8001      # {{.HndlPort}}
+
+layered_runtime:
+  layers:
+    - name: static_layer_0
+      static_layer:
+        envoy:
+          resource_limits:
+            listener:
+              pqc_listener:
+                connection_limit: 10000
+        overload:
+          global_downstream_max_connections: 50000

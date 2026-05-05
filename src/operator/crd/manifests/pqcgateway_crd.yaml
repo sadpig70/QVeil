@@ -1,0 +1,223 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: pqcgateways.pqc.io
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.15.0
+  labels:
+    app.kubernetes.io/name: pqc-operator
+    app.kubernetes.io/version: "0.1.0"
+spec:
+  group: pqc.io
+  names:
+    kind: PqcGateway
+    listKind: PqcGatewayList
+    plural: pqcgateways
+    singular: pqcgateway
+    shortNames:
+      - pqcgw
+    categories:
+      - pqc
+  scope: Namespaced
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+        scale:
+          specReplicasPath: .spec.replicas
+          statusReplicasPath: .status.readyReplicas
+      additionalPrinterColumns:
+        - name: Phase
+          type: string
+          jsonPath: .status.phase
+        - name: Ready
+          type: string
+          jsonPath: ".status.conditions[?(@.type=='Ready')].status"
+        - name: Policy
+          type: string
+          jsonPath: .spec.fallbackPolicy
+        - name: Age
+          type: date
+          jsonPath: .metadata.creationTimestamp
+      schema:
+        openAPIV3Schema:
+          type: object
+          description: |
+            PqcGateway defines a PQC-first API gateway sidecar deployment.
+            It instructs the pqc-operator to inject an Envoy proxy sidecar
+            configured for hybrid TLS (X25519 + ML-KEM-768, RFC 9258).
+          properties:
+            apiVersion:
+              type: string
+              description: APIVersion defines the versioned schema of this representation.
+            kind:
+              type: string
+              description: Kind is a string value representing the REST resource.
+            metadata:
+              type: object
+            spec:
+              type: object
+              description: PqcGatewaySpec defines the desired state of PqcGateway.
+              properties:
+                envoyImage:
+                  type: string
+                  description: EnvoyImage is the PQC-enabled Envoy container image.
+                  default: "ghcr.io/pqc-gateway/envoy-pqc:latest"
+                fallbackPolicy:
+                  type: string
+                  description: |
+                    FallbackPolicy controls TLS fallback behavior:
+                      pqc_only            — reject clients without PQC support
+                      hybrid              — prefer PQC, accept classical (default)
+                      classical_fallback  — fully degrade to classical TLS
+                  enum:
+                    - pqc_only
+                    - hybrid
+                    - classical_fallback
+                  default: hybrid
+                certManagerRef:
+                  type: object
+                  description: Reference to a cert-manager Certificate resource.
+                  properties:
+                    name:
+                      type: string
+                      description: Name of the Certificate resource.
+                      minLength: 1
+                  required:
+                    - name
+                hndlEnabled:
+                  type: boolean
+                  description: |
+                    Enable HNDL (Harvest-Now-Decrypt-Later) anomaly detection.
+                    Each new TLS connection is scored by the HNDL FastAPI service.
+                  default: false
+                hndlServiceRef:
+                  type: object
+                  description: Reference to the HNDL scoring Service. Required when hndlEnabled=true.
+                  properties:
+                    name:
+                      type: string
+                      description: Name of the Service resource.
+                      minLength: 1
+                  required:
+                    - name
+                replicas:
+                  type: integer
+                  description: Number of Envoy proxy replicas.
+                  format: int32
+                  default: 1
+                  minimum: 1
+                  maximum: 100
+                listenPort:
+                  type: integer
+                  description: Port on which the PQC Envoy proxy listens for TLS connections.
+                  format: int32
+                  default: 8443
+                  minimum: 1
+                  maximum: 65535
+                upstreamService:
+                  type: object
+                  description: Backend service to proxy traffic to.
+                  properties:
+                    name:
+                      type: string
+                      description: Name of the backend Service.
+                      minLength: 1
+                    port:
+                      type: integer
+                      description: Port of the backend Service.
+                      format: int32
+                      minimum: 1
+                      maximum: 65535
+                  required:
+                    - name
+                    - port
+              required:
+                - fallbackPolicy
+            status:
+              type: object
+              description: PqcGatewayStatus defines the observed state of PqcGateway.
+              properties:
+                conditions:
+                  type: array
+                  description: Conditions represent the latest available observations.
+                  items:
+                    type: object
+                    properties:
+                      type:
+                        type: string
+                        description: Condition type. One of Ready, CertIssued, SidecarInjected.
+                      status:
+                        type: string
+                        description: "Status of the condition: True, False, or Unknown."
+                        enum:
+                          - "True"
+                          - "False"
+                          - Unknown
+                      lastTransitionTime:
+                        type: string
+                        format: date-time
+                      reason:
+                        type: string
+                      message:
+                        type: string
+                      observedGeneration:
+                        type: integer
+                        format: int64
+                    required:
+                      - type
+                      - status
+                      - lastTransitionTime
+                      - reason
+                      - message
+                phase:
+                  type: string
+                  description: "Current lifecycle phase: Pending, Running, Degraded, Failed."
+                  enum:
+                    - Pending
+                    - Running
+                    - Degraded
+                    - Failed
+                observedGeneration:
+                  type: integer
+                  format: int64
+                  description: Most recent generation observed.
+                readyReplicas:
+                  type: integer
+                  format: int32
+                  description: Number of ready Envoy replicas.
+                certificateExpiry:
+                  type: string
+                  format: date-time
+                  description: Expiry time of the current TLS certificate.
+                lastRotationTime:
+                  type: string
+                  format: date-time
+                  description: Time of the last certificate rotation.
+  conversion:
+    strategy: None
+
+---
+# Example PqcGateway resource for testing
+apiVersion: pqc.io/v1alpha1
+kind: PqcGateway
+metadata:
+  name: demo-gateway
+  namespace: pqc-demo
+  annotations:
+    pqc.io/inject: "true"
+spec:
+  fallbackPolicy: hybrid
+  envoyImage: "ghcr.io/pqc-gateway/envoy-pqc:latest"
+  hndlEnabled: true
+  hndlServiceRef:
+    name: pqc-hndl
+  replicas: 2
+  listenPort: 8443
+  upstreamService:
+    name: nginx-backend
+    port: 80
+  certManagerRef:
+    name: pqc-demo-cert

@@ -1,0 +1,237 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: pqctcptunnels.pqc.io
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.15.0
+  labels:
+    app.kubernetes.io/name: pqc-operator
+    app.kubernetes.io/version: "0.3.0"
+spec:
+  group: pqc.io
+  names:
+    kind: PqcTcpTunnel
+    listKind: PqcTcpTunnelList
+    plural: pqctcptunnels
+    singular: pqctcptunnel
+    shortNames:
+      - pqctcp
+    categories:
+      - pqc
+  scope: Namespaced
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+        scale:
+          specReplicasPath: .spec.replicas
+          statusReplicasPath: .status.readyReplicas
+      additionalPrinterColumns:
+        - name: Protocol
+          type: string
+          jsonPath: .spec.protocol
+        - name: Listen
+          type: integer
+          jsonPath: .spec.listen.port
+        - name: Upstream
+          type: string
+          jsonPath: .spec.upstream.host
+        - name: Phase
+          type: string
+          jsonPath: .status.phase
+        - name: Age
+          type: date
+          jsonPath: .metadata.creationTimestamp
+      schema:
+        openAPIV3Schema:
+          type: object
+          description: |
+            PqcTcpTunnel provisions an Envoy L4 listener that terminates
+            PQC-hybrid TLS for a non-HTTP upstream (PostgreSQL, MySQL,
+            Redis, Kafka, RabbitMQ, ...). Companion to PqcGateway (HTTP).
+          properties:
+            apiVersion:
+              type: string
+            kind:
+              type: string
+            metadata:
+              type: object
+            spec:
+              type: object
+              properties:
+                protocol:
+                  type: string
+                  description: Upstream wire protocol.
+                  enum:
+                    - postgresql
+                    - mysql
+                    - redis
+                    - kafka
+                    - amqp
+                    - smtp
+                    - imap
+                    - generic
+                listen:
+                  type: object
+                  properties:
+                    port:
+                      type: integer
+                      format: int32
+                      minimum: 1
+                      maximum: 65535
+                  required:
+                    - port
+                upstream:
+                  type: object
+                  properties:
+                    host:
+                      type: string
+                      minLength: 1
+                    port:
+                      type: integer
+                      format: int32
+                      minimum: 1
+                      maximum: 65535
+                  required:
+                    - host
+                    - port
+                tls:
+                  type: object
+                  properties:
+                    fallbackPolicy:
+                      type: string
+                      enum:
+                        - pqc_only
+                        - hybrid
+                        - classical_fallback
+                      default: hybrid
+                    clientCertRequired:
+                      type: boolean
+                      default: false
+                    certManagerRef:
+                      type: object
+                      properties:
+                        name:
+                          type: string
+                          minLength: 1
+                      required:
+                        - name
+                    handshakeTimeoutMs:
+                      type: integer
+                      format: int32
+                      default: 5000
+                      minimum: 100
+                      maximum: 60000
+                  required:
+                    - fallbackPolicy
+                envoyImage:
+                  type: string
+                  default: "ghcr.io/pqc-gateway/envoy-pqc:latest"
+                replicas:
+                  type: integer
+                  format: int32
+                  default: 1
+                  minimum: 1
+                  maximum: 100
+              required:
+                - protocol
+                - listen
+                - upstream
+                - tls
+            status:
+              type: object
+              properties:
+                conditions:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      type:
+                        type: string
+                      status:
+                        type: string
+                        enum:
+                          - "True"
+                          - "False"
+                          - Unknown
+                      lastTransitionTime:
+                        type: string
+                        format: date-time
+                      reason:
+                        type: string
+                      message:
+                        type: string
+                      observedGeneration:
+                        type: integer
+                        format: int64
+                    required:
+                      - type
+                      - status
+                      - lastTransitionTime
+                      - reason
+                      - message
+                phase:
+                  type: string
+                  enum:
+                    - Pending
+                    - Running
+                    - Degraded
+                    - Failed
+                observedGeneration:
+                  type: integer
+                  format: int64
+                readyReplicas:
+                  type: integer
+                  format: int32
+                detectedProtocol:
+                  type: string
+                handshakesOK:
+                  type: integer
+                  format: int64
+                handshakesFailed:
+                  type: integer
+                  format: int64
+  conversion:
+    strategy: None
+
+---
+# Example PqcTcpTunnel for PostgreSQL
+apiVersion: pqc.io/v1alpha1
+kind: PqcTcpTunnel
+metadata:
+  name: postgres-tunnel
+  namespace: production
+spec:
+  protocol: postgresql
+  listen:
+    port: 5432
+  upstream:
+    host: postgres-primary.production.svc
+    port: 5432
+  tls:
+    fallbackPolicy: hybrid
+    clientCertRequired: true
+    certManagerRef:
+      name: postgres-pqc-cert
+    handshakeTimeoutMs: 5000
+
+---
+# Example PqcTcpTunnel for Kafka (TLS from byte zero)
+apiVersion: pqc.io/v1alpha1
+kind: PqcTcpTunnel
+metadata:
+  name: kafka-tunnel
+  namespace: streaming
+spec:
+  protocol: kafka
+  listen:
+    port: 9093
+  upstream:
+    host: kafka-bootstrap.streaming.svc
+    port: 9093
+  tls:
+    fallbackPolicy: hybrid
+    clientCertRequired: false
+  replicas: 3

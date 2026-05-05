@@ -1,0 +1,65 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "{{.GeneratedAt}}",
+  "generated_by": "{{.GeneratedBy}}",
+  "title": "PQC Deployment Compliance Attestation Report",
+  "organization_name": "{{.OrganizationName}}",
+  "overall_result": "{{.OverallResult}}",
+  "assessment_period": {
+    "from": "{{.PeriodFrom}}",
+    "to": "{{.PeriodTo}}"
+  },
+  "summary": {
+    "total_connections": {{.TotalConnections}},
+    "pqc_connections": {{.PqcConnections}},
+    "classical_connections": {{.ClassicalConnections}},
+    "pqc_ratio": {{.PqcRatio}}
+  },
+  "framework_results": {
+    "FIPS-203": {
+      "framework_name": "NIST FIPS 203 — ML-KEM Standard",
+      "result": "{{.FIPS203Result}}",
+      "score": {{.FIPS203Score}},
+      "violations": {{.FIPS203Violations}},
+      "attestation_block": "FIPS-203"
+    },
+    "FIPS-204": {
+      "framework_name": "NIST FIPS 204 — ML-DSA Standard",
+      "result": "{{.FIPS204Result}}",
+      "score": {{.FIPS204Score}},
+      "violations": {{.FIPS204Violations}},
+      "attestation_block": "FIPS-204"
+    },
+    "FIPS-205": {
+      "framework_name": "NIST FIPS 205 — SLH-DSA Standard",
+      "result": "{{.FIPS205Result}}",
+      "score": {{.FIPS205Score}},
+      "violations": {{.FIPS205Violations}},
+      "attestation_block": "FIPS-205"
+    },
+    "CNSA-2.0": {
+      "framework_name": "NSA CNSA 2.0 — Commercial National Security Algorithm Suite",
+      "result": "{{.CNSA20Result}}",
+      "score": {{.CNSA20Score}},
+      "violations": {{.CNSA20Violations}},
+      "deadline": "2030-01-01",
+      "attestation_block": "CNSA-2.0"
+    },
+    "EU-NIS2": {
+      "framework_name": "EU NIS2 Directive — Encryption in Transit",
+      "result": "{{.NIS2Result}}",
+      "score": {{.NIS2Score}},
+      "violations": {{.NIS2Violations}},
+      "attestation_block": "EU-NIS2"
+    }
+  },
+  "cipher_inventory": {{.CipherInventoryJSON}},
+  "recommendations": {{.RecommendationsJSON}},
+  "signature": {
+    "algorithm": "ML-DSA-65",
+    "signer_id": "{{.SignerID}}",
+    "timestamp": "{{.SignatureTimestamp}}",
+    "report_hash": "{{.ReportHashHex}}",
+    "signature": "{{.SignatureBase64}}"
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "_comment": "cfssl-compatible CSR template for a QVeil PQC intermediate that will be cross-signed by an existing classical root. Pass this to `cfssl genkey` (or to the QVeil PQC keygen wrapper) to produce a CSR with an ML-DSA-65 public key, then submit the CSR to cross_signer.",
+  "CN": "QVeil PQC Intermediate CA",
+  "key": {
+    "algo": "ml-dsa-65",
+    "size": 0
+  },
+  "names": [
+    {
+      "C": "US",
+      "ST": "California",
+      "L": "San Francisco",
+      "O": "QVeil",
+      "OU": "PQC Migration"
+    }
+  ],
+  "hosts": [
+    "intermediate-pqc.qveil.io"
+  ],
+  "ca": {
+    "expiry": "43800h",
+    "pathlen": 0
+  },
+  "key_usages": [
+    "cert sign",
+    "crl sign"
+  ],
+  "extensions": [
+    {
+      "_comment": "Hybrid chain marker (RFC draft-ietf-lamps-pq-composite-sigs); identifies this cert as part of a cross-signed dual-PKI deployment.",
+      "id": "1.3.6.1.4.1.99999.1.1",
+      "critical": false,
+      "value": "QVeil-Cross-Signed"
+    }
+  ]
+}
